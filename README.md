@@ -76,19 +76,36 @@ extension](https://marketplace.visualstudio.com/items?itemName=WixToolset.WixToo
 installed, so it recognizes the `.wixproj`) and Build Solution. This produces:
 
 - `src\TapRunner.App\bin\Release\net9.0-windows\TapRunner.exe` - the app, if you just want to run it as-is.
-- `src\TapRunner.StatusListener\bin\Release\TapRunner.StatusListener.1.3.8.TapPackage` - the plugin package.
+- `src\TapRunner.StatusListener\bin\Release\TapRunner.StatusListener.1.3.9.TapPackage` - the plugin package.
 - `src\TapRunner.Installer\bin\x64\Release\TapRunnerSetup.msi` - the installer (see below).
 
 ## Installing with TapRunnerSetup.msi
 
-This is a **per-user install - no admin rights or UAC prompt needed**. Double-click
-`TapRunnerSetup.msi` (or `msiexec /i TapRunnerSetup.msi` for a silent `/quiet` install, still with
-no elevation prompt). It:
+Double-click `TapRunnerSetup.msi`. The first page shows the license (`LICENSE.txt`, the Mozilla
+Public License 2.0); tick **I accept the terms in the License Agreement**, then either click
+**Install**, or click **Advanced** to choose who TapRunner is installed for (from 1.3.9 on; earlier
+versions were always just-me):
 
-1. Installs the app to `%LocalAppData%\Programs\TapRunner` (the same convention VS Code's own
-   per-user installer uses) for the current Windows user, and adds a Start Menu shortcut for them.
-   A different operator signed in on the same station would need to run the installer themselves too.
-2. Drops the plugin's `.TapPackage` under `%LocalAppData%\Programs\TapRunner\Plugin` for reference/manual reinstall.
+- **Install just for you** (the default - what **Install** does without opening Advanced): installs
+  to `%LocalAppData%\Programs\TapRunner` with a Start Menu shortcut for the current Windows user
+  only. **No admin rights or UAC prompt needed.** Another operator signed in on the same station
+  would need to run the installer themselves too.
+- **Install for all users of this machine**: installs to `C:\Program Files\TapRunner` (the next
+  page lets you change it) with a Start Menu shortcut for every user. **Needs admin rights** -
+  Windows shows a UAC prompt.
+
+From a command prompt: `msiexec /i TapRunnerSetup.msi /quiet` installs just-me with no prompt;
+`msiexec /i TapRunnerSetup.msi ALLUSERS=1 /quiet` from an elevated (admin) prompt installs for all
+users.
+
+Upgrades only replace an install of the same kind: installing all-users over an existing just-me
+install (or the other way round) leaves both installed, each with its own Start Menu shortcut.
+Uninstall the old one first (Windows Settings → Apps) when switching.
+
+The installer:
+
+1. Installs the app to the folder above and adds the Start Menu shortcut.
+2. Drops the plugin's `.TapPackage` under `<install folder>\Plugin` for reference/manual reinstall.
 3. Best-effort runs `tap.exe package install ...--overwrite` on that file, using whatever `tap.exe`
    is first on `PATH` (which is how the OpenTAP installer itself makes `tap` runnable from anywhere).
    If OpenTAP isn't installed, or `tap` isn't on `PATH`, this step silently does nothing - it never
@@ -102,9 +119,11 @@ no elevation prompt). It:
    through the 1.3.4 installs. To check what OpenTAP has, look at the `Version` in
    `C:\OpenTAP\Packages\TapRunner.StatusListener\package.xml`. To install the plugin by hand, do the
    same - from the OpenTAP folder:
-   `cd /d C:\OpenTAP` then `tap package install "%LocalAppData%\Programs\TapRunner\Plugin\TapRunner.StatusListener.<version>.TapPackage" --overwrite`.
+   `cd /d C:\OpenTAP` then `tap package install "<install folder>\Plugin\TapRunner.StatusListener.<version>.TapPackage" --overwrite`
+   (`<install folder>` is `%LocalAppData%\Programs\TapRunner` for just-me, `C:\Program Files\TapRunner` for all users).
 4. If Test Run Viewer is installed (its own installer records its folder under
-   `HKCU\Software\New Eagle\TestRunViewerSqlite`, and `TestRunViewerSqlite.exe` is there), sets
+   `Software\New Eagle\TestRunViewerSqlite` - in `HKCU` for a just-me install, in `HKLM` for an
+   all-users one; the current user's copy wins if both exist - and `TestRunViewerSqlite.exe` is there), sets
    `ResultsViewerPath` in `config.json` to it, by running `TapRunner.exe --set-results-viewer "<path>"`
    (from 1.3.6 on). This saves only that setting and exits without opening a window. It runs on
    installs and upgrades, replacing whatever viewer was set; if Test Run Viewer isn't found the
@@ -121,7 +140,20 @@ file itself, so it can be individually "repaired" if deleted - doing that for ev
 app's ~10 harvested build output files would mean hand-writing a component per file instead of one
 harvested file glob, just to satisfy an advisory best-practice check that has no bearing on the
 package actually installing/uninstalling correctly. `TapRunner.Installer.wixproj` suppresses those
-specific checks (`ICE38`, `ICE64`, `ICE91`) rather than doing that.
+specific checks (`ICE38`, `ICE64`, `ICE91`) rather than doing that. It also suppresses `ICE57`, which
+always misfires on a just-me-or-all-users package like this one (it can't know the Start Menu
+folder follows the choice made at install time).
+
+The installer's UI is WiX's `WixUI_Advanced`. Two of its defaults are overridden in `Package.wxs`:
+just-me installs go to `%LocalAppData%\Programs` (WiX's default is `%LocalAppData%\Apps`), and
+all-users installs go to the 64-bit Program Files taken from the `ProgramW6432` environment
+variable. WiX's default, `ProgramFilesFolder`, is both the 32-bit folder and - because the
+installer starts out as a just-me install - redirected by Windows Installer to
+`%LocalAppData%\Programs`, so picking all users would otherwise still install into the current
+user's profile.
+
+The license page shows `src\TapRunner.Installer\License.rtf`, which is `LICENSE.txt` converted to
+RTF (the installer's license box only takes RTF). If `LICENSE.txt` changes, regenerate it.
 
 **Either way**, one manual step remains after installing (can't be automated - it's a one-time
 choice in the OpenTAP bench settings, not a file the installer can just drop in place):
@@ -146,7 +178,22 @@ original open license with no such prompt, and has everything this installer nee
 
 ## Configuration file
 
-`%ProgramData%\TapRunner\config.json` (machine-wide; created on first run). Fields:
+`%ProgramData%\TapRunner\config.json` (machine-wide; created on first run). Fields are listed below.
+
+The file is shared by every Windows user on the station, but by default Windows only lets the user
+who created a file in `%ProgramData%` change it - so anyone else couldn't save settings (TapRunner
+saves on loading a plan, on Run and on closing, so this broke more than Settings) or write the
+default logs. From 1.3.9 on, TapRunner gives the Users group Modify rights on
+`%ProgramData%\TapRunner`, inherited by everything in it, each time it starts if they aren't there
+yet. Only the folder's owner (whoever ran TapRunner first on the station) or an admin may change
+those rights, so on a station already in use, have that person start 1.3.9 once - or run this from
+an admin command prompt:
+`icacls "%ProgramData%\TapRunner" /grant *S-1-5-32-545:(OI)(CI)M /T`.
+Note this means any user on the station can change what TapRunner runs (e.g. `TapExecutablePath`,
+`ResultsViewerPath`), which is the point of a shared station config but worth knowing on a
+machine shared with people you don't trust.
+
+Fields:
 
 - `LastTapPlanPath` - auto-updated; reopened and its parameters reloaded on startup if the file still exists.
 - `WorkingDirectory`, `TapExecutablePath` - where/what to run.
@@ -318,7 +365,8 @@ original open license with no such prompt, and has everything this installer nee
   the plan in it is different: that's a normal end to an edit session, so it just shows "Editor
   closed." (plus the exit code if it wasn't 0) with no Error circle and no failure log entry.
 - Config file lives under `%ProgramData%` (shared by all operators on this station), not next to
-  the .exe or under a per-user profile - easy to change if you'd rather have it per-user.
+  the .exe or under a per-user profile - easy to change if you'd rather have it per-user. Every
+  user on the station can change it (see "Configuration file").
 
 ## Not yet done
 

@@ -4,30 +4,41 @@
 
   <Package Name="TapRunner"
            Manufacturer="New Eagle"
-           Version="1.3.8.0"
+           Version="1.3.9.0"
            UpgradeCode="F6A46D88-35A5-4A92-B4AC-BC77526584E6"
-           Scope="perUser">
+           Scope="perUserOrMachine">
 
     <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
-    <!-- Per-user install under %LocalAppData%\Programs - no admin/UAC prompt needed, matches how
-         e.g. VS Code installs per-user. Installs for the current Windows user only; someone else
-         signed in on the same machine would need to run the installer themselves too. -->
-    <StandardDirectory Id="LocalAppDataFolder">
-      <Directory Id="ProgramsFolder" Name="Programs">
-        <Directory Id="INSTALLFOLDER" Name="TapRunner">
-          <Directory Id="PLUGINFOLDER" Name="Plugin" />
-        </Directory>
+    <!-- Install for the current user only (default, no admin/UAC prompt, under %LocalAppData%\Programs)
+         or for all users (needs admin, under Program Files). The choice is on the installer's
+         Advanced page (WixUI_Advanced). APPLICATIONFOLDER is set by WixUI_Advanced from the two
+         folder properties below; the ProgramFiles64Folder parent here is just its default. -->
+    <Property Id="ApplicationFolderName" Value="TapRunner" />
+    <Property Id="WixAppFolder" Value="WixPerUserFolder" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="APPLICATIONFOLDER" Name="TapRunner">
+        <Directory Id="PLUGINFOLDER" Name="Plugin" />
       </Directory>
     </StandardDirectory>
+    <!-- WixUI_Advanced defaults to %LocalAppData%\Apps and the 32-bit Program Files; keep the
+         per-user folder TapRunner always used and use the 64-bit Program Files for all users.
+         The all-users path comes from the ProgramW6432 environment variable, not ProgramFiles64Folder:
+         the installer UI starts out per-user, and in a per-user session Windows Installer redirects
+         ProgramFiles64Folder to %LocalAppData%\Programs, so picking All users would otherwise still
+         install into the current user's profile. -->
+    <SetProperty Id="WixPerUserFolder" Value="[LocalAppDataFolder]Programs\[ApplicationFolderName]"
+                 After="WixSetDefaultPerUserFolder" Sequence="both" />
+    <SetProperty Id="WixPerMachineFolder" Value="[%ProgramW6432]\[ApplicationFolderName]"
+                 After="WixSetDefaultPerMachineFolder" Sequence="both" />
 
     <StandardDirectory Id="ProgramMenuFolder">
       <Directory Id="ApplicationProgramsFolder" Name="TapRunner" />
     </StandardDirectory>
 
     <!-- Application files, harvested from the TapRunner.App build output. -->
-    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+    <ComponentGroup Id="AppFiles" Directory="APPLICATIONFOLDER">
       <Files Include="$(var.TapRunner.App.TargetDir)**" />
     </ComponentGroup>
 
@@ -40,10 +51,10 @@
     <Component Id="ApplicationShortcut" Directory="ApplicationProgramsFolder" Guid="2A7B6B7A-6C7B-4E2A-9C3B-2B7B6B7A6C7C">
       <Shortcut Id="ApplicationStartMenuShortcut"
                 Name="TapRunner"
-                Target="[INSTALLFOLDER]TapRunner.exe"
-                WorkingDirectory="INSTALLFOLDER" />
+                Target="[APPLICATIONFOLDER]TapRunner.exe"
+                WorkingDirectory="APPLICATIONFOLDER" />
       <RemoveFolder Id="CleanUpShortcut" Directory="ApplicationProgramsFolder" On="uninstall" />
-      <RegistryValue Root="HKCU" Key="Software\NewEagle\TapRunner" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+      <RegistryValue Root="HKMU" Key="Software\NewEagle\TapRunner" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
     </Component>
 
     <!-- Best-effort install of the StatusListener plugin into OpenTAP (relies on tap.exe being on PATH,
@@ -55,7 +66,7 @@
          config files relative to the current directory - from the installer's default
          C:\Windows\System32 that fails and the install crashes without installing anything. -->
     <SetProperty Id="InstallPlugin"
-                 Value="&quot;cmd.exe&quot; /c for %I in (tap.exe) do @(cd /d &quot;%~dp$PATH:I&quot; &amp;&amp; tap.exe package install &quot;[PLUGINFOLDER]TapRunner.StatusListener.1.3.8.TapPackage&quot; --non-interactive -y --overwrite)"
+                 Value="&quot;cmd.exe&quot; /c for %I in (tap.exe) do @(cd /d &quot;%~dp$PATH:I&quot; &amp;&amp; tap.exe package install &quot;[PLUGINFOLDER]TapRunner.StatusListener.1.3.9.TapPackage&quot; --non-interactive -y --overwrite)"
                  Before="InstallPlugin"
                  Sequence="execute" />
     <CustomAction Id="InstallPlugin"
@@ -65,16 +76,26 @@
                   Return="ignore"
                   Impersonate="yes" />
 
-    <!-- If Test Run Viewer is installed (its own MSI records its folder under HKCU), point
-         TapRunner's View Results setting at it (runs TapRunner.exe with its set-results-viewer switch). -->
+    <!-- If Test Run Viewer is installed, point TapRunner's View Results setting at it (runs
+         TapRunner.exe with its set-results-viewer switch). Its MSI records its folder under
+         Software\New Eagle\TestRunViewerSqlite: in HKCU for a just-me install, in HKLM for an
+         all-users one. The current user's copy wins if both are installed. -->
     <Property Id="TESTRUNVIEWEREXE">
       <RegistrySearch Id="TestRunViewerFolder" Root="HKCU" Key="Software\New Eagle\TestRunViewerSqlite"
                       Name="InstallFolder" Type="directory">
         <FileSearch Id="TestRunViewerExe" Name="TestRunViewerSqlite.exe" />
       </RegistrySearch>
     </Property>
+    <Property Id="TESTRUNVIEWERMACHINEEXE">
+      <RegistrySearch Id="TestRunViewerMachineFolder" Root="HKLM" Key="Software\New Eagle\TestRunViewerSqlite"
+                      Name="InstallFolder" Type="directory">
+        <FileSearch Id="TestRunViewerMachineExe" Name="TestRunViewerSqlite.exe" />
+      </RegistrySearch>
+    </Property>
+    <SetProperty Id="TESTRUNVIEWEREXE" Value="[TESTRUNVIEWERMACHINEEXE]" After="AppSearch" Sequence="both"
+                 Condition="NOT TESTRUNVIEWEREXE AND TESTRUNVIEWERMACHINEEXE" />
     <SetProperty Id="SetResultsViewer"
-                 Value="&quot;[INSTALLFOLDER]TapRunner.exe&quot; --set-results-viewer &quot;[TESTRUNVIEWEREXE]&quot;"
+                 Value="&quot;[APPLICATIONFOLDER]TapRunner.exe&quot; --set-results-viewer &quot;[TESTRUNVIEWEREXE]&quot;"
                  Before="SetResultsViewer"
                  Sequence="execute" />
     <CustomAction Id="SetResultsViewer"
@@ -95,7 +116,9 @@
       <ComponentRef Id="ApplicationShortcut" />
     </Feature>
 
-    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <ui:WixUI Id="WixUI_Advanced" />
+    <!-- License page text: License.rtf is LICENSE.txt (repo root) converted to RTF. -->
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
 
   </Package>
 </Wix>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Package InfoLink="" Date="11/08/2026 15:05:26" Name="TapRunner.StatusListener" Version="1.3.8" Architecture="AnyCPU" OS="Windows" xmlns="http://opentap.io/schemas/package">
-  <Hash>cQ8bAqvRlHS3juWoARmuzQzuvA8</Hash>
+<Package InfoLink="" Date="12/07/2026 18:57:26" Name="TapRunner.StatusListener" Version="1.3.9" Architecture="AnyCPU" OS="Windows" xmlns="http://opentap.io/schemas/package">
+  <Hash>uKnhrmOAYmJC3SkB4E5r74LvXM0</Hash>
   <Description>Reports live TestPlan run status (Running / step failures / final verdict) from a running "tap.exe" process to the TapRunner desktop app over a named pipe, and accepts a graceful stop request back from it.</Description>
   <Dependencies>
     <PackageDependency Package="OpenTAP" Version="^9.33.0+56d4c214" />
@@ -19,7 +19,7 @@
           </Groups>
         </Plugin>
       </Plugins>
-      <Hash>CC109937AE92ADCA32FD8B3384B36659D0E41470</Hash>
+      <Hash>D5140F1772C6EA88A346C3C858AF2AB089DD5A07</Hash>
     </File>
     <File Path="Packages/TapRunner.StatusListener/TapRunner.Protocol.dll">
       <Hash>BFCCC9251E39497DED53744683633C41B9025675</Hash>

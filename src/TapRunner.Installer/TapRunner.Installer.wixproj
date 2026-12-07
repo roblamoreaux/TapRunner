@@ -4,7 +4,7 @@
     <OutputName>TapRunnerSetup</OutputName>
     <!-- The installer always packages Release bits, regardless of which configuration it is itself
          built in - an installer built from Debug binaries isn't something we want to hand out. -->
-    <DefineConstants>PluginPackagePath=..\TapRunner.StatusListener\bin\Release\TapRunner.StatusListener.1.3.8.TapPackage</DefineConstants>
+    <DefineConstants>PluginPackagePath=..\TapRunner.StatusListener\bin\Release\TapRunner.StatusListener.1.3.9.TapPackage</DefineConstants>
     <SuppressPdbOutput>true</SuppressPdbOutput>
     <Platform>x64</Platform>
     <!-- ICE38/ICE64/ICE91 are the classic Windows Installer validation rules that expect every
@@ -13,8 +13,11 @@
          per-user directory listed in RemoveFile. Doing that for ~10 harvested app files would mean
          hand-writing a Component+RegistryValue per file instead of the simple harvested <Files>
          glob, just to satisfy an advisory best-practice check with no effect on this package
-         actually installing/uninstalling correctly. -->
-    <SuppressIces>ICE38;ICE64;ICE91</SuppressIces>
+         actually installing/uninstalling correctly.
+         ICE57 flags the Start Menu shortcut component as mixing per-user and per-machine data; in
+         this per-user-or-all-users package the Start Menu folder and HKMU both follow the chosen
+         scope at install time, so that is a false positive. -->
+    <SuppressIces>ICE38;ICE57;ICE64;ICE91</SuppressIces>
   </PropertyGroup>
 
   <ItemGroup>
